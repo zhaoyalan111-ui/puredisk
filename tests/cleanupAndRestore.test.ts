@@ -150,6 +150,7 @@ describe('CleanupExecutor, AuditLogger, and RestoreService (sandbox only)', () =
     });
     const { executor, auditLogger } = buildExecutor(trashMock);
     const target = path.join(cRoot, 'Users', 'Demo', 'AppData', 'Local', 'Temp', 'installer_unpack.tmp');
+    const expectedResolvedTarget = fs.realpathSync.native(target);
 
     const res = await executor.execute({
       confirmedByUser: true,
@@ -167,7 +168,7 @@ describe('CleanupExecutor, AuditLogger, and RestoreService (sandbox only)', () =
 
     expect(res.succeededCount).toBe(1);
     expect(trashMock).toHaveBeenCalledTimes(1);
-    expect(trashMock).toHaveBeenCalledWith(target);
+    expect(trashMock).toHaveBeenCalledWith(expectedResolvedTarget);
     expect(auditLogger.list()[0].mode).toBe('recycle_bin');
     expect(auditLogger.list()[0].restorable).toBe(true);
   });
