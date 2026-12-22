@@ -1,0 +1,37 @@
+appId: io.github.puredisk.app
+productName: PureDisk
+copyright: Copyright © 2026 PureDisk Contributors
+asar: true
+asarUnpack:
+  - dist-electron/scanWorker.cjs
+electronDist: node_modules/electron/dist
+directories:
+  output: release
+  buildResources: assets
+files:
+  - dist-electron/**/*
+  - dist-renderer/**/*
+  - package.json
+extraResources:
+  - from: assets/icon.ico
+    to: assets/icon.ico
+win:
+  icon: assets/icon.ico
+  requestedExecutionLevel: asInvoker
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PureDisk
+  artifactName: "${productName}-${version}-Setup-${arch}.${ext}"
+portable:
+  artifactName: "${productName}-${version}-Portable-${arch}.${ext}"

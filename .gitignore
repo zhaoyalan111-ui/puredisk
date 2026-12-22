@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist-electron/
+dist-renderer/
+release/
+release-*/
+coverage/
+
+# Logs & local runtime data
+*.log
+npm-debug.log*
+.puredisk-sandbox/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx

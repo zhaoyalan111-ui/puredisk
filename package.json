@@ -1,0 +1,66 @@
+{
+  "name": "puredisk",
+  "version": "1.0.0",
+  "description": "Apple-inspired, safety-first Windows multi-drive disk cleaner, visual space analyzer, and ghost-app uninstaller.",
+  "author": "zhaoyalan111-ui",
+  "license": "MIT",
+  "homepage": "https://github.com/zhaoyalan111-ui/puredisk#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zhaoyalan111-ui/puredisk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zhaoyalan111-ui/puredisk/issues"
+  },
+  "main": "dist-electron/main.cjs",
+  "private": false,
+  "keywords": [
+    "windows",
+    "disk-cleaner",
+    "storage-analyzer",
+    "treemap",
+    "uninstaller",
+    "duplicate-finder",
+    "electron",
+    "react",
+    "typescript",
+    "open-source"
+  ],
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev:vite\" \"npm:dev:build-electron\" \"npm:dev:electron\"",
+    "dev:vite": "vite --port 5173 --strictPort",
+    "dev:build-electron": "node scripts/build-electron.mjs --watch",
+    "dev:electron": "wait-on http://localhost:5173 dist-electron/main.cjs dist-electron/preload.cjs && electron .",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build:renderer": "vite build",
+    "build:icons": "node scripts/generate-icons.mjs",
+    "build": "npm run build:icons && npm run build:electron && npm run build:renderer",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:dir": "npm run build && electron-builder --win --dir",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "audit:privacy": "node scripts/privacy-audit.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.475.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7",
+    "wait-on": "^8.0.2"
+  }
+}
