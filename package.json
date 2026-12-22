@@ -35,7 +35,7 @@
     "build:renderer": "vite build",
     "build:icons": "node scripts/generate-icons.mjs",
     "build": "npm run build:icons && npm run build:electron && npm run build:renderer",
-    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
     "dist:dir": "npm run build && electron-builder --win --dir",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",

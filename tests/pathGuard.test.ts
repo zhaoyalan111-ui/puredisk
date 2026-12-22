@@ -210,4 +210,25 @@ describe('PathSafetyGuard security invariants', () => {
       guard.evaluate('C:\\Users\\TestUser\\AppData\\Local\\Temp\\unrelated_cache.tmp').allowed
     ).toBe(true);
   });
+
+  it('normalizes sandbox roots against native realpath so Windows 8.3/long-path forms stay consistent', () => {
+    const realSandboxRoot = fs.realpathSync.native(sandboxRoot);
+    const guard = new PathSafetyGuard({
+      sandboxRoots: [sandboxRoot],
+      userProfileDir: path.join(sandboxRoot, 'C_Mock', 'Users', 'Demo'),
+    });
+
+    const viaRealPath = path.join(
+      realSandboxRoot,
+      'C_Mock',
+      'Users',
+      'Demo',
+      'AppData',
+      'Local',
+      'Temp',
+      'ci-runner-test.tmp'
+    );
+    expect(guard.evaluate(viaRealPath).allowed).toBe(true);
+    expect(guard.evaluate(fs.realpathSync.native(outsideFile)).reasonCode).toBe('OUTSIDE_SANDBOX');
+  });
 });

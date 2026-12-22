@@ -42,11 +42,34 @@ function writeSizedFile(
   }
 }
 
+function resolveNativeWithAncestors(input: string): string {
+  const resolved = path.resolve(input);
+  let cursor = resolved;
+  const tailSegments: string[] = [];
+  while (!fs.existsSync(cursor)) {
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return resolved;
+    tailSegments.unshift(path.basename(cursor));
+    cursor = parent;
+  }
+  try {
+    const realBase = fs.realpathSync.native(cursor);
+    return tailSegments.length > 0 ? path.join(realBase, ...tailSegments) : realBase;
+  } catch {
+    return resolved;
+  }
+}
+
 export function assertSafeSandboxRoot(candidateRoot: string): string {
   const resolved = path.resolve(candidateRoot);
   const tmpBase = path.resolve(os.tmpdir()).toLowerCase();
   const resolvedLower = resolved.toLowerCase();
-  if (resolvedLower === tmpBase || !resolvedLower.startsWith(`${tmpBase}${path.sep}`)) {
+  const realTmpBase = resolveNativeWithAncestors(os.tmpdir()).toLowerCase();
+  const realResolved = resolveNativeWithAncestors(resolved).toLowerCase();
+  const inLexicalTmp = resolvedLower !== tmpBase && resolvedLower.startsWith(`${tmpBase}${path.sep}`);
+  const inRealTmp =
+    realResolved !== realTmpBase && realResolved.startsWith(`${realTmpBase}${path.sep}`);
+  if (!inLexicalTmp && !inRealTmp) {
     throw new Error(
       `Refusing to create or reset sandbox outside system temp directory: ${resolved}`
     );

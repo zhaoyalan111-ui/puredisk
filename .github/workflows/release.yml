@@ -25,11 +25,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify types, tests, and privacy audit
-        run: |
-          npm run typecheck
-          npm test
-          npm run audit:privacy
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run sandboxed unit & integration tests
+        run: npm test
+
+      - name: Privacy & secret leak audit
+        run: npm run audit:privacy
 
       - name: Build Windows Installer (NSIS) & Portable EXE
         run: npm run dist:win
@@ -38,8 +41,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: PureDisk ${{ github.ref_name }}
           generate_release_notes: true
+          fail_on_unmatched_files: false
           files: |
-            release/*.exe
+            release/PureDisk-*-Setup-x64.exe
+            release/PureDisk-*-Portable-x64.exe
             release/*.blockmap
-            release/latest.yml

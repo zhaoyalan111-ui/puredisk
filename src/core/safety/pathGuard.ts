@@ -188,6 +188,49 @@ function canonicalizeStrict(input: string): string {
   return cleaned.join('\\').replace(/\\+$/, '');
 }
 
+/**
+ * Resolves the deepest existing ancestor via fs.realpathSync.native (expanding Windows 8.3 short
+ * names like RUNNER~1 -> runneradmin) and re-attaches any non-existent tail segments.
+ */
+function canonicalizeWithRealAncestors(input: string): string {
+  const resolved = path.win32.resolve(input);
+  const parts = resolved.replace(/\\+$/, '').split('\\');
+  if (parts.length <= 1) return canonicalizeStrict(resolved);
+
+  let deepestExisting: string | null = null;
+  let cursor = `${parts[0]}\\`;
+  for (let i = 1; i < parts.length; i++) {
+    cursor = i === 1 ? `${parts[0]}\\${parts[1]}` : `${cursor}\\${parts[i]}`;
+    try {
+      fs.lstatSync(cursor);
+      deepestExisting = cursor;
+    } catch {
+      break;
+    }
+  }
+
+  if (deepestExisting) {
+    try {
+      const realExisting = fs.realpathSync.native(deepestExisting);
+      const tail = resolved.slice(deepestExisting.length);
+      return canonicalizeStrict(tail ? `${realExisting}${tail}` : realExisting);
+    } catch {
+      // Fallback to lexical canonicalization when realpath is unavailable
+    }
+  }
+  return canonicalizeStrict(resolved);
+}
+
+function expandLexicalAndReal(paths: string[]): string[] {
+  const seen = new Set<string>();
+  for (const raw of paths) {
+    if (typeof raw !== 'string' || raw.trim().length === 0) continue;
+    seen.add(canonicalizeStrict(raw));
+    seen.add(canonicalizeWithRealAncestors(raw));
+  }
+  return Array.from(seen);
+}
+
 function isSameOrInside(candidate: string, ancestor: string): boolean {
   const c = candidate.replace(/\\+$/, '').toLowerCase();
   const a = ancestor.replace(/\\+$/, '').toLowerCase();
@@ -217,21 +260,20 @@ function hasProtectedDescendantMarker(dirPath: string): boolean {
 export class PathSafetyGuard {
   private readonly whitelist: string[];
   private readonly protectedRuntimePaths: string[];
-  private readonly sandboxRoots: string[];
-  private readonly userProfileDir: string;
+  private readonly sandboxRoots: Array<{ lexical: string; real: string }>;
+  private readonly userProfileDirs: string[];
   private readonly systemDriveRoot: string;
 
   constructor(options: PathGuardOptions = {}) {
-    this.whitelist = (options.whitelist ?? [])
-      .filter((p) => typeof p === 'string' && p.trim().length > 0)
-      .map(canonicalizeStrict);
-    this.protectedRuntimePaths = (options.protectedRuntimePaths ?? [])
-      .filter((p) => typeof p === 'string' && p.trim().length > 0)
-      .map(canonicalizeStrict);
+    this.whitelist = expandLexicalAndReal(options.whitelist ?? []);
+    this.protectedRuntimePaths = expandLexicalAndReal(options.protectedRuntimePaths ?? []);
     this.sandboxRoots = (options.sandboxRoots ?? [])
       .filter((p) => typeof p === 'string' && p.trim().length > 0)
-      .map(canonicalizeStrict);
-    this.userProfileDir = canonicalizeStrict(options.userProfileDir ?? os.homedir());
+      .map((p) => ({
+        lexical: canonicalizeStrict(p),
+        real: canonicalizeWithRealAncestors(p),
+      }));
+    this.userProfileDirs = expandLexicalAndReal([options.userProfileDir ?? os.homedir()]);
     this.systemDriveRoot = (options.systemDriveRoot ?? process.env.SystemDrive ?? 'C:')
       .replace(/\\+$/, '')
       .toLowerCase();
@@ -330,10 +372,12 @@ export class PathSafetyGuard {
 
     const normalized = canonicalizeStrict(slashNormalized);
 
-    // 5. Enforce Sandbox Jail on lexical path first
+    // 5. Enforce Sandbox Jail on lexical path first (accepting both lexical 8.3 & native realpath root forms)
     if (this.sandboxRoots.length > 0) {
       const insideSandbox = this.sandboxRoots.some(
-        (root) => normalized !== root && isSameOrInside(normalized, root)
+        (root) =>
+          (normalized !== root.lexical && isSameOrInside(normalized, root.lexical)) ||
+          (normalized !== root.real && isSameOrInside(normalized, root.real))
       );
       if (!insideSandbox) {
         return this.deny(
@@ -360,7 +404,7 @@ export class PathSafetyGuard {
     if (canonicalTarget !== normalized) {
       if (this.sandboxRoots.length > 0) {
         const realInSandbox = this.sandboxRoots.some(
-          (root) => canonicalTarget !== root && isSameOrInside(canonicalTarget, root)
+          (root) => canonicalTarget !== root.real && isSameOrInside(canonicalTarget, root.real)
         );
         if (!realInSandbox) {
           return this.deny(
@@ -618,27 +662,26 @@ export class PathSafetyGuard {
     }
 
     // Also block exact configured user profile root and its direct personal/AppData containers
-    if (
-      normalized === this.userProfileDir ||
-      isSameOrInside(this.userProfileDir, normalized)
-    ) {
-      return this.deny(
-        normalized,
-        'PERSONAL_DATA_PROTECTED',
-        '禁止删除当前用户主目录或其父目录',
-        'User profile root directory or its ancestor cannot be deleted'
-      );
-    }
-
-    for (const personalFolder of PERSONAL_FOLDERS) {
-      const realPersonalPath = `${this.userProfileDir}\\${personalFolder}`;
-      if (isSameOrInside(normalized, realPersonalPath)) {
+    for (const profileDir of this.userProfileDirs) {
+      if (normalized === profileDir || isSameOrInside(profileDir, normalized)) {
         return this.deny(
           normalized,
           'PERSONAL_DATA_PROTECTED',
-          `个人资料目录 (${personalFolder}) 受安全护栏保护，禁止清理`,
-          `Personal data directory (${personalFolder}) is protected by PathSafetyGuard`
+          '禁止删除当前用户主目录或其父目录',
+          'User profile root directory or its ancestor cannot be deleted'
         );
+      }
+
+      for (const personalFolder of PERSONAL_FOLDERS) {
+        const realPersonalPath = `${profileDir}\\${personalFolder}`;
+        if (isSameOrInside(normalized, realPersonalPath)) {
+          return this.deny(
+            normalized,
+            'PERSONAL_DATA_PROTECTED',
+            `个人资料目录 (${personalFolder}) 受安全护栏保护，禁止清理`,
+            `Personal data directory (${personalFolder}) is protected by PathSafetyGuard`
+          );
+        }
       }
     }
 
